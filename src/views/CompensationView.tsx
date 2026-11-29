@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/src/components/ui/controls';
 import { StatusIndicator } from '@/src/components/StatusIndicator';
+import { AlertBanner, FieldError } from '@/src/components/AlertBanner';
 
 function formatMoney(amount: number, currency: string) {
   try {
@@ -65,6 +66,8 @@ export function CompensationView() {
   const [purpose, setPurpose] = useState('Competing offer benchmarking (Demo)');
   const [expiresAt, setExpiresAt] = useState('2026-12-31');
 
+  const [purposeError, setPurposeError] = useState<string | null>(null);
+
   useEffect(() => {
     if (user?.role === 'hr' && compensations.length > 0) {
       recordHrCompensationView();
@@ -79,6 +82,11 @@ export function CompensationView() {
   const handleGrantConsent = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (purpose.trim().length < 5) {
+      setPurposeError('Provide a sharing purpose of at least 5 characters.');
+      return;
+    }
+    setPurposeError(null);
     try {
       grantConsent({
         offerId: activeOfferId,
@@ -108,14 +116,14 @@ export function CompensationView() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Compensation & Consent Sharing (Demo)
+            Compensation &amp; Consent Sharing (Demo)
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             {user.role === 'candidate'
               ? 'Your demo compensation breakdown is private by default. Grant or revoke HR access with full local audit history.'
               : user.role === 'hr'
               ? 'You can only view compensation details where a candidate granted active consent.'
-              : 'Demo overview of private compensation records and sharing permissions.'}
+              : 'Private compensation figures are restricted to owning candidates and consented verified HR users.'}
           </p>
         </div>
         {user.role === 'candidate' && (
@@ -124,41 +132,33 @@ export function CompensationView() {
             disabled={offers.length === 0 || hrUsers.length === 0}
             onClick={() => setGrantOpen(true)}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Grant HR Access
           </Button>
         )}
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-        >
-          {error}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          {successMsg}
-        </div>
-      )}
+      <AlertBanner tone="error" message={error} />
+      <AlertBanner tone="success" message={successMsg} />
 
       {/* Compensation Cards */}
       <div className="space-y-3">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
           {user.role === 'hr'
             ? 'Candidate-Shared Compensation (Active Consent Only)'
+            : user.role === 'admin'
+            ? 'Private Compensation Isolation'
             : 'Private Compensation Breakdowns'}
         </h2>
         {compensations.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center">
-              <Lock className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600 mb-2" />
+              <Lock className="mx-auto h-8 w-8 text-slate-400 dark:text-slate-500 mb-2" aria-hidden="true" />
               <p className="text-sm text-slate-600 dark:text-slate-400">
                 {user.role === 'hr'
                   ? 'No candidates have granted you active compensation consent right now.'
+                  : user.role === 'admin'
+                  ? 'Private salary figures are intentionally withheld from Admin governance accounts. Audit consent permissions below.'
                   : 'No compensation records found. Upload an offer letter to store a private demo breakdown.'}
               </p>
             </CardContent>
@@ -255,7 +255,7 @@ export function CompensationView() {
                         Offer <span className="font-mono">{c.offerReferenceCode}</span> (
                         {c.employerName}) · Purpose: {c.purpose}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-slate-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
                         <span>Granted: {new Date(c.grantedAt).toLocaleString()}</span>
                         {c.expiresAt && (
                           <>
@@ -326,11 +326,11 @@ export function CompensationView() {
               Select a verified demo HR professional. You can revoke consent anytime.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleGrantConsent} className="space-y-4">
+          <form noValidate onSubmit={handleGrantConsent} className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Offer Record</Label>
+              <Label htmlFor="consent-offer">Offer Record</Label>
               <Select value={activeOfferId} onValueChange={setSelectedOfferId}>
-                <SelectTrigger>
+                <SelectTrigger id="consent-offer" aria-label="Offer Record">
                   <SelectValue placeholder="Select offer" />
                 </SelectTrigger>
                 <SelectContent>
@@ -344,9 +344,9 @@ export function CompensationView() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Verified Demo HR Recipient</Label>
+              <Label htmlFor="consent-hr">Verified Demo HR Recipient</Label>
               <Select value={activeHrId} onValueChange={setSelectedHrId}>
-                <SelectTrigger>
+                <SelectTrigger id="consent-hr" aria-label="Verified Demo HR Recipient">
                   <SelectValue placeholder="Select verified HR" />
                 </SelectTrigger>
                 <SelectContent>
@@ -363,10 +363,12 @@ export function CompensationView() {
               <Label htmlFor="consent-purpose">Sharing Purpose</Label>
               <Input
                 id="consent-purpose"
-                required
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value)}
+                aria-invalid={Boolean(purposeError)}
+                aria-describedby={purposeError ? 'consent-purpose-err' : undefined}
               />
+              <FieldError id="consent-purpose-err" message={purposeError ?? undefined} />
             </div>
 
             <div className="space-y-1.5">
@@ -379,8 +381,8 @@ export function CompensationView() {
               />
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <UserCheck className="h-4 w-4 text-cyan-600 shrink-0" />
+            <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <UserCheck className="h-4 w-4 text-cyan-700 dark:text-cyan-400 shrink-0" aria-hidden="true" />
               <span>Recipient access events are logged in localStorage audit history.</span>
             </div>
 
@@ -389,7 +391,7 @@ export function CompensationView() {
                 Cancel
               </Button>
               <Button type="submit" variant="cyan">
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 Grant Consent
               </Button>
             </div>

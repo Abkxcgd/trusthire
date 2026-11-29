@@ -42,6 +42,27 @@ npm run build
 npm run preview
 ```
 
+## Testing & Type Checking
+
+TrustHire includes unit tests (Vitest) and React component/workflow tests (React Testing Library + JSDOM) covering:
+- Web Crypto SHA-256 hashing and duplicate offer file detection (`src/lib/demoEngine.test.ts`)
+- Binary magic-byte, extension, MIME, and file-size upload validation (`src/lib/demoEngine.test.ts`, `src/views/Workflows.test.tsx`)
+- Role-based navigation and strict compensation privacy isolation (`src/components/AuthAndNavigation.test.tsx`, `src/lib/demoEngine.test.ts`)
+- Salary consent grant & immediate revocation, fraud report submission, and blacklist appeal workflows (`src/views/Workflows.test.tsx`)
+
+```bash
+# Run all unit and component tests once
+npm test
+
+# Run tests in watch mode during development
+npm run test:watch
+
+# Run strict TypeScript type-checking
+npm run lint
+```
+
+> **Browser Storage Limitation**: All demo state is persisted in unencrypted browser `localStorage` for single-browser evaluation only. Do not store real confidential employment records in Demo Mode.
+
 ## Deploying to Google Cloud Run
 
 The included multi-stage `Dockerfile` builds the Vite SPA and serves static assets via `nginx:alpine` on `$PORT` (default `8080`).

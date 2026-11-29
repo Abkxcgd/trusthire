@@ -28,34 +28,37 @@ export function VerificationChart({
   return (
     <div className="w-full">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex items-center gap-4 text-xs text-slate-700 dark:text-slate-300">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-500" />
+            <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-500" aria-hidden="true" />
             Verified
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs bg-cyan-600 dark:bg-cyan-500" />
+            <span className="h-2.5 w-2.5 rounded-xs bg-cyan-700 dark:bg-cyan-500" aria-hidden="true" />
             Pending
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs bg-red-600 dark:bg-red-500" />
+            <span className="h-2.5 w-2.5 rounded-xs bg-red-600 dark:bg-red-500" aria-hidden="true" />
             Flagged
           </span>
         </div>
-        {hoveredIdx !== null && data[hoveredIdx] && (
-          <div className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
-            {data[hoveredIdx].month}: {data[hoveredIdx].verified} verified ·{' '}
-            {data[hoveredIdx].pending} pending · {data[hoveredIdx].flagged} flagged
-          </div>
-        )}
+        <div
+          aria-live="polite"
+          className="min-h-4 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300"
+        >
+          {hoveredIdx !== null && data[hoveredIdx]
+            ? `${data[hoveredIdx].month}: ${data[hoveredIdx].verified} verified · ${data[hoveredIdx].pending} pending · ${data[hoveredIdx].flagged} flagged`
+            : ''}
+        </div>
       </div>
 
       <svg
         viewBox={`0 0 ${chartWidth} ${chartHeight}`}
         className="h-48 w-full overflow-visible"
         role="img"
-        aria-label="Monthly offer verification statistics"
+        aria-label="Monthly simulated offer verification statistics"
       >
+        <title>Monthly simulated offer verification statistics</title>
         {yTicks.map((tick) => {
           const y = padTop + innerH - (tick / maxVal) * innerH;
           return (
@@ -72,7 +75,7 @@ export function VerificationChart({
                 x={padLeft - 8}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                className="fill-slate-600 dark:fill-slate-400 text-[10px] font-mono tabular-nums"
               >
                 {tick}
               </text>
@@ -89,9 +92,14 @@ export function VerificationChart({
           return (
             <g
               key={d.month}
+              tabIndex={0}
+              role="group"
+              aria-label={`${d.month}: ${d.verified} verified, ${d.pending} pending, ${d.flagged} flagged`}
               onMouseEnter={() => setHoveredIdx(i)}
               onMouseLeave={() => setHoveredIdx(null)}
-              className="cursor-pointer"
+              onFocus={() => setHoveredIdx(i)}
+              onBlur={() => setHoveredIdx(null)}
+              className="cursor-pointer focus:outline-none"
             >
               <rect
                 x={centerX - barW * 1.6}
@@ -108,7 +116,7 @@ export function VerificationChart({
                 width={barW}
                 height={Math.max(2, pH)}
                 rx={2}
-                className="fill-cyan-600 dark:fill-cyan-500 transition-opacity duration-150"
+                className="fill-cyan-700 dark:fill-cyan-500 transition-opacity duration-150"
                 opacity={hoveredIdx === null || hoveredIdx === i ? 1 : 0.45}
               />
               <rect
@@ -124,7 +132,7 @@ export function VerificationChart({
                 x={centerX}
                 y={chartHeight - 8}
                 textAnchor="middle"
-                className="fill-slate-500 dark:fill-slate-400 text-[11px] font-medium"
+                className="fill-slate-700 dark:fill-slate-300 text-[11px] font-medium"
               >
                 {d.month}
               </text>
@@ -132,6 +140,28 @@ export function VerificationChart({
           );
         })}
       </svg>
+
+      <table className="sr-only">
+        <caption>Monthly simulated offer verification breakdown</caption>
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col">Verified</th>
+            <th scope="col">Pending</th>
+            <th scope="col">Flagged</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((d) => (
+            <tr key={d.month}>
+              <td>{d.month}</td>
+              <td>{d.verified}</td>
+              <td>{d.pending}</td>
+              <td>{d.flagged}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

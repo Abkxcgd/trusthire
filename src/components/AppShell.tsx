@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Building2,
@@ -62,6 +62,18 @@ export function AppShell({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false);
+        setSearchOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   if (!user) return null;
 
@@ -134,14 +146,15 @@ export function AppShell({
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   onSelectTab(item.id);
                   setMobileNavOpen(false);
                 }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                   isActive
                     ? 'bg-cyan-500/20 text-cyan-300'
-                    : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -158,20 +171,21 @@ export function AppShell({
           <div className="text-[11px] font-medium text-cyan-300">
             Switch Demo Role
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Switch demo role">
             {(['candidate', 'hr', 'company', 'admin'] as UserRole[]).map((r) => (
               <button
                 key={r}
                 type="button"
+                aria-pressed={user.role === r}
                 onClick={() => {
                   loginDemo(r);
                   onSelectTab('dashboard');
                   setMobileNavOpen(false);
                 }}
-                className={`rounded-md px-2 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+                className={`rounded-md px-2 py-1.5 text-xs font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
                   user.role === r
-                    ? 'bg-cyan-500 text-slate-950'
-                    : 'bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white'
+                    ? 'bg-cyan-400 text-slate-950 font-semibold'
+                    : 'bg-white/10 text-slate-200 hover:bg-white/15 hover:text-white'
                 }`}
               >
                 {r}
@@ -204,17 +218,30 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#0B1F3A] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+      <aside aria-label="Primary sidebar" className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarBody}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation menu"
+        >
           <div
             className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
           />
           <aside className="relative z-10 w-68 max-w-[85vw] h-full">
             {sidebarBody}
@@ -225,13 +252,17 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Persistent Clearly Labelled DEMO MODE Banner */}
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <div
+          role="region"
+          aria-label="Demo mode disclosure"
+          className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
             <span>
               <strong>DEMO MODE (Local Browser Simulation):</strong> All verification results,
               companies, and fraud records are simulated in{' '}
-              <code className="font-mono">localStorage</code>. No entity or offer is genuinely
-              verified.
+              <code className="font-mono">localStorage</code> (browser-only, not synced). No entity
+              or offer is genuinely verified.
             </span>
             <span className="font-mono text-[11px]">
               Role: {roleLabels[user.role]}
@@ -246,14 +277,19 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
-                className="lg:hidden rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="lg:hidden rounded-lg border border-slate-300 p-2 text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 aria-label="Open navigation menu"
+                aria-expanded={mobileNavOpen}
               >
-                <Menu className="h-4.5 w-4.5" />
+                <Menu className="h-4.5 w-4.5" aria-hidden="true" />
               </button>
               <div className="flex items-center gap-2 text-sm truncate">
-                <span className="text-slate-400 hidden sm:inline">TrustHire Demo</span>
-                <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
+                <span className="text-slate-600 dark:text-slate-400 hidden sm:inline">
+                  TrustHire Demo
+                </span>
+                <span className="text-slate-400 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
+                  /
+                </span>
                 <span className="font-semibold text-slate-900 dark:text-white truncate">
                   {activeLabel}
                 </span>
@@ -263,7 +299,7 @@ export function AppShell({
             {/* Global Search + Notifications + Theme */}
             <div className="flex items-center gap-2.5">
               <div className="relative w-40 sm:w-64 md:w-72">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => {
@@ -274,17 +310,22 @@ export function AppShell({
                   placeholder="Search demo records..."
                   className="h-9 pl-9 text-xs"
                   aria-label="Global verification record search"
+                  aria-expanded={Boolean(searchOpen && searchResults)}
                 />
                 {searchOpen && searchResults && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 z-50">
+                  <div
+                    role="region"
+                    aria-label="Global search results"
+                    className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 z-50"
+                  >
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                         Global Search Results
                       </span>
                       <button
                         type="button"
                         onClick={() => setSearchOpen(false)}
-                        className="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                        className="text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
                       >
                         Close
                       </button>
@@ -374,20 +415,30 @@ export function AppShell({
                   size="icon"
                   className="h-9 w-9 relative"
                   onClick={() => setNotifOpen((p) => !p)}
-                  aria-label="Open notifications"
+                  aria-expanded={notifOpen}
+                  aria-haspopup="true"
+                  aria-label={
+                    unreadCount > 0 ? `Open notifications (${unreadCount} unread)` : 'Open notifications'
+                  }
                 >
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-4 w-4" aria-hidden="true" />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-600 px-1 text-[10px] font-bold text-white tabular-nums">
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-700 dark:bg-cyan-500 px-1 text-[10px] font-bold text-white dark:text-slate-950 tabular-nums">
                       {unreadCount}
                     </span>
                   )}
                 </Button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 z-50">
+                  <div
+                    role="region"
+                    aria-label="Notifications panel"
+                    className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 z-50"
+                  >
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold">Notifications</span>
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        Notifications
+                      </span>
                       <div className="flex items-center gap-2">
                         {unreadCount > 0 && (
                           <button
@@ -401,7 +452,7 @@ export function AppShell({
                         <button
                           type="button"
                           onClick={() => setNotifOpen(false)}
-                          className="text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
+                          className="text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
                         >
                           Close
                         </button>
@@ -409,7 +460,7 @@ export function AppShell({
                     </div>
                     <div className="max-h-72 space-y-2 overflow-y-auto">
                       {notifications.length === 0 ? (
-                        <p className="py-4 text-center text-xs text-slate-500">
+                        <p className="py-4 text-center text-xs text-slate-600 dark:text-slate-400">
                           No notifications yet.
                         </p>
                       ) : (
@@ -418,7 +469,7 @@ export function AppShell({
                             key={n.id}
                             className={`rounded-lg border p-2.5 text-xs ${
                               n.isRead
-                                ? 'border-slate-100 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/40'
+                                ? 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/40'
                                 : 'border-cyan-200 bg-cyan-50/50 dark:border-cyan-900/50 dark:bg-cyan-950/30'
                             }`}
                           >
@@ -436,7 +487,7 @@ export function AppShell({
                                 </button>
                               )}
                             </div>
-                            <p className="mt-1 text-slate-600 dark:text-slate-400">{n.message}</p>
+                            <p className="mt-1 text-slate-700 dark:text-slate-300">{n.message}</p>
                           </div>
                         ))
                       )}
@@ -451,19 +502,19 @@ export function AppShell({
                 size="icon"
                 className="h-9 w-9"
                 onClick={toggleTheme}
-                aria-label="Toggle theme"
+                aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               >
                 {theme === 'dark' ? (
-                  <Sun className="h-4 w-4 text-amber-400" />
+                  <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
                 ) : (
-                  <Moon className="h-4 w-4" />
+                  <Moon className="h-4 w-4" aria-hidden="true" />
                 )}
               </Button>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 focus:outline-none">
           {children}
         </main>
       </div>

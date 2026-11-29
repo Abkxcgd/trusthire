@@ -23,6 +23,9 @@ import {
   DialogTitle,
 } from '@/src/components/ui/dialog';
 import { StatusIndicator } from '@/src/components/StatusIndicator';
+import { AlertBanner, FieldError } from '@/src/components/AlertBanner';
+import { DocumentPreviewFrame } from '@/src/components/DocumentPreviewFrame';
+import { validateOfferUploadFields, type FieldErrors } from '@/src/lib/validation';
 import type { Offer, OfferStatus } from '@/src/types/trusthire';
 
 export function OffersView() {
@@ -50,12 +53,15 @@ export function OffersView() {
   const [equityValue, setEquityValue] = useState('25000');
   const [currency, setCurrency] = useState('USD');
   const [benefitsSummary, setBenefitsSummary] = useState('Health, Dental, 401(k) Match');
+  const [uploadFieldErrors, setUploadFieldErrors] = useState<FieldErrors>({});
+  const [uploadModalError, setUploadModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Review modal state
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewStatus, setReviewStatus] = useState<OfferStatus>('verified');
   const [reviewReason, setReviewReason] = useState('');
+  const [reviewFieldError, setReviewFieldError] = useState<string | null>(null);
 
   // Full document preview modal
   const [previewOffer, setPreviewOffer] = useState<Offer | null>(null);
@@ -80,12 +86,27 @@ export function OffersView() {
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file) {
-      setError('Select a PDF, JPG, or PNG offer document.');
+    setUploadModalError(null);
+    setError(null);
+
+    const nextErrors = validateOfferUploadFields({
+      file,
+      employerName,
+      offerReferenceCode,
+      roleTitle,
+      issueDate,
+      startDate,
+      recruiterEmail,
+      baseSalary: Number(baseSalary),
+      variableBonus: Number(variableBonus),
+      equityValue: Number(equityValue),
+    });
+    setUploadFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0 || !file) {
       return;
     }
+
     setSubmitting(true);
-    setError(null);
     try {
       const created = await uploadOffer({
         file,
@@ -103,12 +124,15 @@ export function OffersView() {
       });
       setUploadOpen(false);
       setFile(null);
+      setUploadFieldErrors({});
       setSelectedOfferId(created.id);
       setSuccessMsg(
         `DEMO MODE: Uploaded ${created.offerReferenceCode} (Web Crypto SHA-256: ${created.fileSha256.slice(0, 14)}...).`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed.');
+      const msg = err instanceof Error ? err.message : 'Upload failed.';
+      setUploadModalError(msg);
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -134,6 +158,11 @@ export function OffersView() {
     e.preventDefault();
     if (!selectedOffer) return;
     setError(null);
+    if (reviewReason.trim().length < 5) {
+      setReviewFieldError('Provide a rationale of at least 5 characters.');
+      return;
+    }
+    setReviewFieldError(null);
     try {
       const updated = reviewOffer(selectedOffer.id, reviewStatus, reviewReason);
       setReviewOpen(false);
@@ -192,38 +221,33 @@ export function OffersView() {
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Offer Letter Verification (Demo Mode)
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Web Crypto API SHA-256 duplicate detection, PDF/image preview, and clearly labelled
             simulated verification.
           </p>
         </div>
         {canUpload && (
-          <Button variant="cyan" onClick={() => setUploadOpen(true)}>
-            <FileUp className="h-4 w-4" />
+          <Button
+            variant="cyan"
+            onClick={() => {
+              setUploadFieldErrors({});
+              setUploadModalError(null);
+              setUploadOpen(true);
+            }}
+          >
+            <FileUp className="h-4 w-4" aria-hidden="true" />
             Upload Offer Letter
           </Button>
         )}
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-        >
-          {error}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          {successMsg}
-        </div>
-      )}
+      <AlertBanner tone="error" message={error} />
+      <AlertBanner tone="success" message={successMsg} />
 
       {canUpload && (
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
-            <div className="text-xs text-slate-600 dark:text-slate-300">
+            <div className="text-xs text-slate-700 dark:text-slate-300">
               <strong className="text-slate-900 dark:text-white">
                 DEMO MODE Quick Scenarios:
               </strong>{' '}
@@ -261,23 +285,28 @@ export function OffersView() {
 
       {/* Segmented Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80">
+        <div
+          role="group"
+          aria-label="Filter offers by verification status"
+          className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800/80"
+        >
           {(['all', 'pending', 'verified', 'flagged', 'rejected'] as const).map((st) => (
             <button
               key={st}
               type="button"
+              aria-pressed={filter === st}
               onClick={() => setFilter(st)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 cursor-pointer ${
                 filter === st
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  : 'text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               {st}
             </button>
           ))}
         </div>
-        <span className="text-xs font-mono tabular-nums text-slate-500">
+        <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
           {filteredOffers.length} demo record{filteredOffers.length === 1 ? '' : 's'}
         </span>
       </div>
@@ -404,20 +433,20 @@ export function OffersView() {
               {/* Metadata + SHA-256 */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs">
                 <div className="space-y-1">
-                  <span className="text-slate-400">Recruiter Contact</span>
+                  <span className="text-slate-600 dark:text-slate-400">Recruiter Contact</span>
                   <div className="font-mono text-slate-900 dark:text-slate-100">
                     {selectedOffer.recruiterEmail || 'Not specified'}
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <span className="text-slate-400">Issue / Start Dates</span>
+                  <span className="text-slate-600 dark:text-slate-400">Issue / Start Dates</span>
                   <div className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                     {selectedOffer.issueDate} → {selectedOffer.startDate}
                   </div>
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <span className="flex items-center gap-1.5 text-slate-400">
-                    <Fingerprint className="h-3.5 w-3.5" />
+                  <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+                    <Fingerprint className="h-3.5 w-3.5" aria-hidden="true" />
                     Web Crypto API SHA-256 Document Hash
                   </span>
                   <div className="rounded-lg bg-slate-100 px-3 py-2 font-mono text-[11px] break-all text-slate-800 dark:bg-slate-950 dark:text-slate-300">
@@ -430,26 +459,18 @@ export function OffersView() {
               {selectedPreviewUrl && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
                       Document Preview ({selectedOffer.fileName})
                     </span>
-                    <span className="font-mono text-slate-400">{selectedOffer.mimeType}</span>
+                    <span className="font-mono text-slate-600 dark:text-slate-400">
+                      {selectedOffer.mimeType}
+                    </span>
                   </div>
-                  {selectedOffer.mimeType.startsWith('image/') ? (
-                    <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
-                      <img
-                        src={selectedPreviewUrl}
-                        alt={`Offer preview for ${selectedOffer.fileName}`}
-                        className="max-h-72 w-full object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <iframe
-                      title={`PDF preview for ${selectedOffer.fileName}`}
-                      src={selectedPreviewUrl}
-                      className="h-64 w-full rounded-lg border border-slate-200 bg-white dark:border-slate-800"
-                    />
-                  )}
+                  <DocumentPreviewFrame
+                    url={selectedPreviewUrl}
+                    fileName={selectedOffer.fileName}
+                    mimeType={selectedOffer.mimeType}
+                  />
                 </div>
               )}
 
@@ -531,16 +552,19 @@ export function OffersView() {
               hashed in your browser via Web Crypto SHA-256.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleUploadSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleUploadSubmit} className="space-y-4">
+            <AlertBanner tone="error" message={uploadModalError} />
             <div className="space-y-1.5">
               <Label htmlFor="offer-file">Offer Letter File (PDF / JPG / PNG)</Label>
               <Input
                 id="offer-file"
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                required
+                aria-invalid={Boolean(uploadFieldErrors.file)}
+                aria-describedby={uploadFieldErrors.file ? 'offer-file-err' : undefined}
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
+              <FieldError id="offer-file-err" message={uploadFieldErrors.file} />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -548,34 +572,37 @@ export function OffersView() {
                 <Label htmlFor="emp-name">Employer Name</Label>
                 <Input
                   id="emp-name"
-                  required
-                  minLength={2}
                   value={employerName}
                   onChange={(e) => setEmployerName(e.target.value)}
+                  aria-invalid={Boolean(uploadFieldErrors.employerName)}
+                  aria-describedby={uploadFieldErrors.employerName ? 'emp-name-err' : undefined}
                   placeholder="Meridian Cloud Systems"
                 />
+                <FieldError id="emp-name-err" message={uploadFieldErrors.employerName} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="offer-ref">Offer ID / Reference Code</Label>
                 <Input
                   id="offer-ref"
-                  required
-                  minLength={3}
                   value={offerReferenceCode}
                   onChange={(e) => setOfferReferenceCode(e.target.value)}
+                  aria-invalid={Boolean(uploadFieldErrors.offerReferenceCode)}
+                  aria-describedby={uploadFieldErrors.offerReferenceCode ? 'offer-ref-err' : undefined}
                   placeholder="OFR-MCS-2026-901"
                 />
+                <FieldError id="offer-ref-err" message={uploadFieldErrors.offerReferenceCode} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="role-title">Role Title</Label>
                 <Input
                   id="role-title"
-                  required
-                  minLength={2}
                   value={roleTitle}
                   onChange={(e) => setRoleTitle(e.target.value)}
+                  aria-invalid={Boolean(uploadFieldErrors.roleTitle)}
+                  aria-describedby={uploadFieldErrors.roleTitle ? 'role-title-err' : undefined}
                   placeholder="Senior Security Engineer"
                 />
+                <FieldError id="role-title-err" message={uploadFieldErrors.roleTitle} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rec-email">Recruiter Email</Label>
@@ -584,28 +611,35 @@ export function OffersView() {
                   type="email"
                   value={recruiterEmail}
                   onChange={(e) => setRecruiterEmail(e.target.value)}
+                  aria-invalid={Boolean(uploadFieldErrors.recruiterEmail)}
+                  aria-describedby={uploadFieldErrors.recruiterEmail ? 'rec-email-err' : undefined}
                   placeholder="hr.demo@meridiancloud.test"
                 />
+                <FieldError id="rec-email-err" message={uploadFieldErrors.recruiterEmail} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="issue-dt">Issue Date</Label>
                 <Input
                   id="issue-dt"
                   type="date"
-                  required
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
+                  aria-invalid={Boolean(uploadFieldErrors.issueDate)}
+                  aria-describedby={uploadFieldErrors.issueDate ? 'issue-dt-err' : undefined}
                 />
+                <FieldError id="issue-dt-err" message={uploadFieldErrors.issueDate} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="start-dt">Start Date</Label>
                 <Input
                   id="start-dt"
                   type="date"
-                  required
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
+                  aria-invalid={Boolean(uploadFieldErrors.startDate)}
+                  aria-describedby={uploadFieldErrors.startDate ? 'start-dt-err' : undefined}
                 />
+                <FieldError id="start-dt-err" message={uploadFieldErrors.startDate} />
               </div>
             </div>
 
@@ -650,6 +684,7 @@ export function OffersView() {
                 />
               </div>
             </div>
+            <FieldError id="offer-comp-err" message={uploadFieldErrors.compensation} />
 
             <div className="space-y-1.5">
               <Label htmlFor="ben-sum">Benefits Summary (Private by default)</Label>
@@ -682,17 +717,18 @@ export function OffersView() {
               verification.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleReviewSubmit} className="space-y-4">
-            <div className="grid grid-cols-3 gap-2">
+          <form noValidate onSubmit={handleReviewSubmit} className="space-y-4">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Verification status">
               {(['verified', 'flagged', 'rejected'] as OfferStatus[]).map((st) => (
                 <button
                   key={st}
                   type="button"
+                  aria-pressed={reviewStatus === st}
                   onClick={() => setReviewStatus(st)}
-                  className={`rounded-lg border py-2.5 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                  className={`rounded-lg border py-2.5 text-xs font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 cursor-pointer ${
                     reviewStatus === st
-                      ? 'border-cyan-600 bg-cyan-50 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300'
+                      ? 'border-cyan-700 bg-cyan-50 text-cyan-900 dark:bg-cyan-950/60 dark:text-cyan-200'
+                      : 'border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300'
                   }`}
                 >
                   {st === 'verified' ? 'Demo Verified' : st}
@@ -703,12 +739,13 @@ export function OffersView() {
               <Label htmlFor="rev-reason">Simulated Review Rationale</Label>
               <Textarea
                 id="rev-reason"
-                required
-                minLength={5}
                 value={reviewReason}
                 onChange={(e) => setReviewReason(e.target.value)}
+                aria-invalid={Boolean(reviewFieldError)}
+                aria-describedby={reviewFieldError ? 'rev-reason-err' : undefined}
                 placeholder="e.g., Confirmed sample offer reference in demo HRIS."
               />
+              <FieldError id="rev-reason-err" message={reviewFieldError ?? undefined} />
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setReviewOpen(false)}>
@@ -731,30 +768,14 @@ export function OffersView() {
               Web Crypto SHA-256: {previewOffer?.fileSha256}
             </DialogDescription>
           </DialogHeader>
-          {previewOffer &&
-            (() => {
-              const url = getPreviewUrl(previewOffer.id, previewOffer.filePreviewUrl);
-              if (!url) {
-                return (
-                  <p className="py-8 text-center text-sm text-slate-500">
-                    Preview unavailable for this item.
-                  </p>
-                );
-              }
-              return previewOffer.mimeType.startsWith('image/') ? (
-                <img
-                  src={url}
-                  alt={previewOffer.fileName}
-                  className="max-h-[70vh] w-full rounded-lg object-contain bg-slate-100 dark:bg-slate-950"
-                />
-              ) : (
-                <iframe
-                  title={previewOffer.fileName}
-                  src={url}
-                  className="h-[70vh] w-full rounded-lg border border-slate-200 bg-white dark:border-slate-800"
-                />
-              );
-            })()}
+          {previewOffer && (
+            <DocumentPreviewFrame
+              url={getPreviewUrl(previewOffer.id, previewOffer.filePreviewUrl)}
+              fileName={previewOffer.fileName}
+              mimeType={previewOffer.mimeType}
+              heightClass="h-[70vh]"
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

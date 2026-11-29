@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   buildSamplePdfText,
+  canUserAccessCompensation,
   canUserAccessOffer,
   computeSha256Hex,
   createInitialDemoDatabase,
@@ -16,6 +17,14 @@ import {
   uid,
   validateClientFile,
 } from '@/src/lib/demoEngine';
+import {
+  isSafeHttpUrl,
+  isValidEmail,
+  validateBlacklistAppealReason,
+  validateFraudReportFields,
+  validateOfferUploadFields,
+  validateProfilePatch,
+} from '@/src/lib/validation';
 import type {
   AppNotification,
   AuditLog,
@@ -83,7 +92,7 @@ interface AuthContextValue {
   // Queries scoped by active user's role
   getDashboardData: () => DashboardPayload;
   getVisibleOffers: () => Offer[];
-  getVisibleCompensations: (recordAccess?: boolean) => CompensationRecord[];
+  getVisibleCompensations: () => CompensationRecord[];
   getVisibleConsents: () => SharingConsent[];
   getVerifiedHrDirectory: () => UserProfile[];
   getVisibleReports: () => FraudReport[];
@@ -249,7 +258,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (payload: RegisterPayload) => {
       if (!db) throw new Error('Demo store is initializing.');
       const normalized = payload.email.trim().toLowerCase();
-      if (!normalized.includes('@') || payload.fullName.trim().length < 2) {
+      if (!isValidEmail(normalized) || payload.fullName.trim().length < 2) {
         throw new Error('Provide a valid name and email address.');
       }
       if (payload.password.length < 4) {
@@ -349,11 +358,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateProfile = useCallback(
     (patch: { fullName: string; jobTitle: string; linkedinUrl: string }) => {
       if (!user) return;
-      if (patch.fullName.trim().length < 2) {
-        throw new Error('Full name must be at least 2 characters.');
-      }
-      if (patch.linkedinUrl.trim() && !/^https?:\/\//i.test(patch.linkedinUrl.trim())) {
-        throw new Error('Profile URL must start with http:// or https://');
+      const errors = validateProfilePatch(patch);
+      const firstError = Object.values(errors)[0];
+      if (firstError) {
+        throw new Error(firstError);
       }
       commitDb((prev) => ({
         ...prev,
@@ -384,26 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const getVisibleCompensations = useCallback((): CompensationRecord[] => {
     if (!db || !user) return [];
-    if (user.role === 'candidate') {
-      return db.compensations.filter((c) => c.candidateId === user.id);
-    }
-    if (user.role === 'admin') {
-      return db.compensations;
-    }
-    if (user.role === 'hr') {
-      const allowedCompIds = new Set(
-        db.consents
-          .filter(
-            (c) =>
-              c.hrProfileId === user.id &&
-              c.status === 'active' &&
-              (!c.expiresAt || Date.parse(c.expiresAt) > Date.now())
-          )
-          .map((c) => c.compensationId)
-      );
-      return db.compensations.filter((c) => allowedCompIds.has(c.id));
-    }
-    return [];
+    return db.compensations.filter((c) => canUserAccessCompensation(user, c, db));
   }, [db, user]);
 
   const recordHrCompensationView = useCallback(() => {
@@ -618,6 +607,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Your active role cannot upload candidate offers.');
       }
 
+      const fieldErrors = validateOfferUploadFields(payload);
+      const firstErr = Object.values(fieldErrors)[0];
+      if (firstErr) {
+        throw new Error(firstErr);
+      }
+
       const validated = await validateClientFile(payload.file);
       const blacklistedIdentifiers = db.blacklist
         .filter((b) => b.status !== 'overturned')
@@ -744,6 +739,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const uploadSampleOffer = useCallback(
     async (preset: 'clean' | 'duplicate' | 'tampered'): Promise<Offer> => {
       if (!db || !user) throw new Error('Sign in first.');
+      if (!['candidate', 'hr', 'admin'].includes(user.role)) {
+        throw new Error('Your active role cannot upload candidate offers.');
+      }
       let pdfText: string;
       let fileName: string;
       let employerName: string;
@@ -1116,11 +1114,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const submitFraudReport = useCallback(
     async (payload: SubmitReportPayload): Promise<FraudReport> => {
       if (!db || !user) throw new Error('Sign in first.');
-      if (payload.targetEntityName.trim().length < 2) {
-        throw new Error('Target recruiter or company name is required.');
-      }
-      if (payload.description.trim().length < 15) {
-        throw new Error('Incident description must be at least 15 characters.');
+      const errors = validateFraudReportFields({
+        targetEntityName: payload.targetEntityName,
+        targetEmailOrDomain: payload.targetEmailOrDomain,
+        description: payload.description,
+      });
+      const firstErr = Object.values(errors)[0];
+      if (firstErr) {
+        throw new Error(firstErr);
       }
 
       const reportId = uid('rep');
@@ -1218,6 +1219,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!db || !user || user.role !== 'company') {
         throw new Error('Only Company accounts can post an official company response.');
       }
+      const rep = db.fraudReports.find((r) => r.id === reportId);
+      if (!rep) throw new Error('Report not found.');
+      if (!user.companyId || rep.relatedCompanyId !== user.companyId) {
+        throw new Error('You can only respond to reports linked to your own demo company.');
+      }
       if (response.trim().length < 10) {
         throw new Error('Response must be at least 10 characters.');
       }
@@ -1246,6 +1252,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const appealFraudReport = useCallback(
     (reportId: string, appealReason: string) => {
       if (!db || !user) throw new Error('Not signed in.');
+      const rep = db.fraudReports.find((r) => r.id === reportId);
+      if (!rep) throw new Error('Report not found.');
+      const isAuthorized =
+        user.role === 'admin' ||
+        rep.reporterId === user.id ||
+        (user.role === 'company' && Boolean(user.companyId) && rep.relatedCompanyId === user.companyId);
+      if (!isAuthorized) {
+        throw new Error('You are not authorized to appeal this fraud report.');
+      }
+      if (rep.status !== 'resolved_confirmed' && rep.status !== 'resolved_dismissed') {
+        throw new Error('Only resolved fraud reports can be appealed.');
+      }
       if (appealReason.trim().length < 10) {
         throw new Error('Provide an appeal statement of at least 10 characters.');
       }
@@ -1382,9 +1400,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const appealBlacklistRecord = useCallback(
     (recordId: string, appealReason: string) => {
       if (!db || !user) throw new Error('Not signed in.');
-      if (appealReason.trim().length < 15) {
-        throw new Error('Provide an appeal explanation of at least 15 characters.');
+      const record = db.blacklist.find((b) => b.id === recordId);
+      if (!record) throw new Error('Blacklist record not found.');
+      if (record.status !== 'confirmed') {
+        throw new Error('Only confirmed demo blacklist records can be appealed.');
       }
+      const err = validateBlacklistAppealReason(appealReason);
+      if (err) throw new Error(err);
+
       const now = new Date().toISOString();
       commitDb((prev) => ({
         ...prev,
@@ -1417,6 +1440,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const resolveBlacklistAppeal = useCallback(
     (recordId: string, decision: 'uphold' | 'overturn', notes: string) => {
       if (!db || !user || user.role !== 'admin') throw new Error('Admin role required.');
+      const record = db.blacklist.find((b) => b.id === recordId);
+      if (!record) throw new Error('Blacklist record not found.');
+      if (record.status !== 'appeal_pending') {
+        throw new Error('Only pending appeals can be resolved.');
+      }
       if (notes.trim().length < 8) {
         throw new Error('Provide appeal resolution notes (min 8 characters).');
       }
@@ -1453,6 +1481,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!db || !user || user.role !== 'hr') throw new Error('HR role required.');
       const company = db.companies.find((c) => c.id === params.companyId);
       if (!company) throw new Error('Select a valid demo company.');
+      if (params.linkedinUrl.trim() && !isSafeHttpUrl(params.linkedinUrl)) {
+        throw new Error('Profile URL must start with http:// or https://');
+      }
       commitDb((prev) => ({
         ...prev,
         accounts: prev.accounts.map((a) =>
@@ -1528,6 +1559,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const reviewCompanyAdmin = useCallback(
     (companyId: string, status: 'verified' | 'rejected', notes: string) => {
       if (!db || !user || user.role !== 'admin') throw new Error('Admin role required.');
+      if (notes.trim().length < 5) {
+        throw new Error('Review notes must be at least 5 characters.');
+      }
       const now = new Date().toISOString();
       commitDb((prev) => ({
         ...prev,
@@ -1540,7 +1574,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 ...d,
                 status: status === 'verified' ? 'approved' : 'rejected',
                 reviewedBy: user.id,
-                reviewNotes: notes,
+                reviewNotes: notes.trim(),
                 reviewedAt: now,
               }
             : d
@@ -1601,14 +1635,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const markNotificationRead = useCallback(
     (id: string) => {
+      if (!user) return;
       commitDb((prev) => ({
         ...prev,
         notifications: prev.notifications.map((n) =>
-          n.id === id ? { ...n, isRead: true } : n
+          n.id === id && n.userId === user.id ? { ...n, isRead: true } : n
         ),
       }));
     },
-    [commitDb]
+    [user, commitDb]
   );
 
   const markAllNotificationsRead = useCallback(() => {

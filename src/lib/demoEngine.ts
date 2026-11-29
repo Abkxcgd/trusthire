@@ -2,11 +2,13 @@ import type {
   AppNotification,
   AuditLog,
   Company,
+  CompensationRecord,
   ConsistencyCheck,
   DemoDatabase,
   Offer,
   UserProfile,
 } from '@/src/types/trusthire';
+import { isSafePreviewDataUrl } from '@/src/lib/validation';
 
 export const DEMO_STORAGE_KEY = 'trusthire_demo_state_v1';
 export const DEMO_ACTIVE_USER_KEY = 'trusthire_demo_active_user_v1';
@@ -70,26 +72,56 @@ export function textToPdfDataUrl(pdfText: string): string {
   return `data:application/pdf;base64,${btoa(binary)}`;
 }
 
+async function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    try {
+      return await blob.arrayBuffer();
+    } catch {
+      // Fallback to FileReader below if environment Blob.arrayBuffer fails
+    }
+  }
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(new Error('Unable to read binary file bytes.'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 /**
  * Computes a real cryptographic SHA-256 hash using the browser's Web Crypto API.
  */
-export async function computeSha256Hex(input: Blob | ArrayBuffer | string): Promise<string> {
-  let buffer: ArrayBuffer;
+export async function computeSha256Hex(
+  input: Blob | ArrayBuffer | Uint8Array | string
+): Promise<string> {
+  let bytes: Uint8Array;
   if (typeof input === 'string') {
-    buffer = new TextEncoder().encode(input).buffer;
+    bytes = new TextEncoder().encode(input);
+  } else if (input instanceof Uint8Array) {
+    bytes = input;
   } else if (input instanceof ArrayBuffer) {
-    buffer = input;
+    bytes = new Uint8Array(input);
   } else {
-    buffer = await input.arrayBuffer();
+    const buf = await readBlobAsArrayBuffer(input);
+    bytes = new Uint8Array(buf);
   }
-  const digest = await window.crypto.subtle.digest('SHA-256', buffer);
+  const cleanCopy = new Uint8Array(bytes.byteLength);
+  cleanCopy.set(bytes);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', cleanCopy.buffer);
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
 
+const EXTENSION_MIME_MAP: Record<string, 'application/pdf' | 'image/jpeg' | 'image/png'> = {
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+};
+
 /**
- * Client-side binary magic-byte + MIME + size validation for PDF, JPG, PNG files.
+ * Client-side binary magic-byte + extension + MIME + size validation for PDF, JPG, PNG files.
  */
 export async function validateClientFile(file: File): Promise<{
   safeName: string;
@@ -110,7 +142,13 @@ export async function validateClientFile(file: File): Promise<{
     throw new Error('Only PDF, JPG, and PNG files are supported.');
   }
 
-  const headerSlice = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const lowerName = file.name.toLowerCase();
+  const matchedExt = Object.keys(EXTENSION_MIME_MAP).find((ext) => lowerName.endsWith(ext));
+  if (!matchedExt || EXTENSION_MIME_MAP[matchedExt] !== file.type) {
+    throw new Error('File extension does not match its declared PDF, JPG, or PNG format.');
+  }
+
+  const headerSlice = new Uint8Array(await readBlobAsArrayBuffer(file.slice(0, 8)));
   const isPdf =
     file.type === 'application/pdf' &&
     headerSlice[0] === 0x25 &&
@@ -142,6 +180,10 @@ export async function validateClientFile(file: File): Promise<{
     reader.onerror = () => reject(new Error('Failed to read file preview.'));
     reader.readAsDataURL(file);
   });
+
+  if (!isSafePreviewDataUrl(previewDataUrl)) {
+    throw new Error('Generated preview URL failed safety validation.');
+  }
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
 
@@ -1075,7 +1117,7 @@ export function saveDemoDatabase(db: DemoDatabase) {
   try {
     window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
   } catch {
-    // If large Data URL exceeds 5MB localStorage quota, strip oversized embedded previews > 250KB
+    // If large Data URL exceeds localStorage quota, strip oversized embedded previews > 250KB
     // while keeping them in memoryPreviewCache for the active session.
     const slimmed: DemoDatabase = {
       ...db,
@@ -1085,6 +1127,13 @@ export function saveDemoDatabase(db: DemoDatabase) {
           return { ...o, filePreviewUrl: undefined };
         }
         return o;
+      }),
+      companyDocs: db.companyDocs.map((d) => {
+        if (d.filePreviewUrl && d.filePreviewUrl.length > 250_000) {
+          memoryPreviewCache.set(d.id, d.filePreviewUrl);
+          return { ...d, filePreviewUrl: undefined };
+        }
+        return d;
       }),
       fraudReports: db.fraudReports.map((r) => ({
         ...r,
@@ -1097,7 +1146,11 @@ export function saveDemoDatabase(db: DemoDatabase) {
         }),
       })),
     };
-    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(slimmed));
+    try {
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(slimmed));
+    } catch {
+      // Ignore unrecoverable browser storage errors (e.g., disabled storage in sandboxed mode)
+    }
   }
 }
 
@@ -1159,9 +1212,32 @@ export function canUserAccessOffer(
     return true;
   }
   if (user.role === 'hr') {
+    return (
+      user.hrVerificationStatus === 'verified' &&
+      db.consents.some(
+        (c) =>
+          c.offerId === offer.id &&
+          c.hrProfileId === user.id &&
+          c.status === 'active' &&
+          (!c.expiresAt || Date.parse(c.expiresAt) > Date.now())
+      )
+    );
+  }
+  return false;
+}
+
+export function canUserAccessCompensation(
+  user: UserProfile,
+  comp: CompensationRecord,
+  db: DemoDatabase
+): boolean {
+  if (user.role === 'candidate') {
+    return comp.candidateId === user.id;
+  }
+  if (user.role === 'hr' && user.hrVerificationStatus === 'verified') {
     return db.consents.some(
       (c) =>
-        c.offerId === offer.id &&
+        c.compensationId === comp.id &&
         c.hrProfileId === user.id &&
         c.status === 'active' &&
         (!c.expiresAt || Date.parse(c.expiresAt) > Date.now())

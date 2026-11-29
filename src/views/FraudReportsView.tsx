@@ -29,6 +29,9 @@ import {
   SelectValue,
 } from '@/src/components/ui/controls';
 import { StatusIndicator } from '@/src/components/StatusIndicator';
+import { AlertBanner, FieldError } from '@/src/components/AlertBanner';
+import { DocumentPreviewFrame } from '@/src/components/DocumentPreviewFrame';
+import { validateFraudReportFields, type FieldErrors } from '@/src/lib/validation';
 import type { FraudEvidence, FraudReport } from '@/src/types/trusthire';
 
 export function FraudReportsView() {
@@ -56,6 +59,8 @@ export function FraudReportsView() {
   const [description, setDescription] = useState('');
   const [evidenceDesc, setEvidenceDesc] = useState('');
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [reportFieldErrors, setReportFieldErrors] = useState<FieldErrors>({});
+  const [reportModalError, setReportModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [reviewReport, setReviewReport] = useState<FraudReport | null>(null);
@@ -63,6 +68,7 @@ export function FraudReportsView() {
     'under_review' | 'resolved_confirmed' | 'resolved_dismissed'
   >('resolved_confirmed');
   const [resolutionNotes, setResolutionNotes] = useState('');
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [publishToBlacklist, setPublishToBlacklist] = useState(false);
   const [entityType, setEntityType] = useState<'Company' | 'Recruiter' | 'Domain'>('Company');
 
@@ -71,6 +77,7 @@ export function FraudReportsView() {
     mode: 'company_response' | 'appeal';
   } | null>(null);
   const [actionText, setActionText] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [previewEvidence, setPreviewEvidence] = useState<FraudEvidence | null>(null);
 
@@ -78,8 +85,20 @@ export function FraudReportsView() {
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    setReportModalError(null);
     setError(null);
+
+    const nextErrors = validateFraudReportFields({
+      targetEntityName,
+      targetEmailOrDomain,
+      description,
+    });
+    setReportFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const created = await submitFraudReport({
         category,
@@ -96,9 +115,12 @@ export function FraudReportsView() {
       setDescription('');
       setEvidenceDesc('');
       setEvidenceFile(null);
+      setReportFieldErrors({});
       setSuccessMsg(`DEMO MODE: Report ${created.reportCode} saved locally for review.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit report.');
+      const msg = err instanceof Error ? err.message : 'Failed to submit report.';
+      setReportModalError(msg);
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -108,6 +130,11 @@ export function FraudReportsView() {
     e.preventDefault();
     if (!reviewReport) return;
     setError(null);
+    if (resolutionNotes.trim().length < 8) {
+      setReviewError('Investigation notes must be at least 8 characters.');
+      return;
+    }
+    setReviewError(null);
     try {
       reviewFraudReportAdmin({
         reportId: reviewReport.id,
@@ -121,7 +148,7 @@ export function FraudReportsView() {
       setPublishToBlacklist(false);
       setSuccessMsg(`DEMO MODE: Admin review saved for ${reviewReport.reportCode}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Admin review failed.');
+      setReviewError(err instanceof Error ? err.message : 'Admin review failed.');
     }
   };
 
@@ -129,6 +156,11 @@ export function FraudReportsView() {
     e.preventDefault();
     if (!actionReport) return;
     setError(null);
+    if (actionText.trim().length < 10) {
+      setActionError('Statement must be at least 10 characters.');
+      return;
+    }
+    setActionError(null);
     try {
       if (actionReport.mode === 'company_response') {
         submitCompanyReportResponse(actionReport.report.id, actionText);
@@ -140,7 +172,7 @@ export function FraudReportsView() {
       setActionReport(null);
       setActionText('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Action failed.');
+      setActionError(err instanceof Error ? err.message : 'Action failed.');
     }
   };
 
@@ -151,31 +183,26 @@ export function FraudReportsView() {
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Fraud Reporting & Investigation (Demo Mode)
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Submit simulated fraud reports with Web Crypto SHA-256 evidence attachments and test
             admin investigation workflows.
           </p>
         </div>
-        <Button variant="cyan" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
+        <Button
+          variant="cyan"
+          onClick={() => {
+            setReportFieldErrors({});
+            setReportModalError(null);
+            setCreateOpen(true);
+          }}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Submit Fraud Report
         </Button>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-        >
-          {error}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          {successMsg}
-        </div>
-      )}
+      <AlertBanner tone="error" message={error} />
+      <AlertBanner tone="success" message={successMsg} />
 
       {reports.length === 0 ? (
         <Card>
@@ -331,15 +358,16 @@ export function FraudReportsView() {
               review.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmitReport} className="space-y-4">
+          <form noValidate onSubmit={handleSubmitReport} className="space-y-4">
+            <AlertBanner tone="error" message={reportModalError} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Fraud Category</Label>
+                <Label htmlFor="rep-category">Fraud Category</Label>
                 <Select
                   value={category}
                   onValueChange={(v) => setCategory(v as FraudReport['category'])}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="rep-category" aria-label="Fraud Category">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -354,9 +382,9 @@ export function FraudReportsView() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Linked Offer (Optional)</Label>
+                <Label htmlFor="rep-linked-offer">Linked Offer (Optional)</Label>
                 <Select value={relatedOfferId} onValueChange={setRelatedOfferId}>
-                  <SelectTrigger>
+                  <SelectTrigger id="rep-linked-offer" aria-label="Linked Offer">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -376,12 +404,13 @@ export function FraudReportsView() {
                 <Label htmlFor="rep-entity">Target Entity / Recruiter Name</Label>
                 <Input
                   id="rep-entity"
-                  required
-                  minLength={2}
                   value={targetEntityName}
                   onChange={(e) => setTargetEntityName(e.target.value)}
+                  aria-invalid={Boolean(reportFieldErrors.targetEntityName)}
+                  aria-describedby={reportFieldErrors.targetEntityName ? 'rep-entity-err' : undefined}
                   placeholder="Vanguard Global Staffing"
                 />
+                <FieldError id="rep-entity-err" message={reportFieldErrors.targetEntityName} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rep-email">Suspect Email or Domain</Label>
@@ -389,8 +418,11 @@ export function FraudReportsView() {
                   id="rep-email"
                   value={targetEmailOrDomain}
                   onChange={(e) => setTargetEmailOrDomain(e.target.value)}
+                  aria-invalid={Boolean(reportFieldErrors.targetEmailOrDomain)}
+                  aria-describedby={reportFieldErrors.targetEmailOrDomain ? 'rep-email-err' : undefined}
                   placeholder="recruiter@lookalike-domain.test"
                 />
+                <FieldError id="rep-email-err" message={reportFieldErrors.targetEmailOrDomain} />
               </div>
             </div>
 
@@ -398,12 +430,13 @@ export function FraudReportsView() {
               <Label htmlFor="rep-desc">Incident Description (min 15 chars)</Label>
               <Textarea
                 id="rep-desc"
-                required
-                minLength={15}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                aria-invalid={Boolean(reportFieldErrors.description)}
+                aria-describedby={reportFieldErrors.description ? 'rep-desc-err' : undefined}
                 placeholder="Describe suspicious fee requests, domain impersonation, or altered documents..."
               />
+              <FieldError id="rep-desc-err" message={reportFieldErrors.description} />
             </div>
 
             <div className="space-y-1.5">
@@ -453,9 +486,9 @@ export function FraudReportsView() {
             </DialogDescription>
           </DialogHeader>
           {reviewReport && (
-            <form onSubmit={handleAdminReview} className="space-y-4">
+            <form noValidate onSubmit={handleAdminReview} className="space-y-4">
               <div className="space-y-1.5">
-                <Label>Resolution Status</Label>
+                <Label htmlFor="adm-res-status">Resolution Status</Label>
                 <Select
                   value={reviewStatus}
                   onValueChange={(v) =>
@@ -464,7 +497,7 @@ export function FraudReportsView() {
                     )
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="adm-res-status" aria-label="Resolution Status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -479,45 +512,48 @@ export function FraudReportsView() {
                 <Label htmlFor="adm-notes">Investigation Notes (min 8 chars)</Label>
                 <Textarea
                   id="adm-notes"
-                  required
-                  minLength={8}
                   value={resolutionNotes}
                   onChange={(e) => setResolutionNotes(e.target.value)}
+                  aria-invalid={Boolean(reviewError)}
+                  aria-describedby={reviewError ? 'adm-notes-err' : undefined}
                 />
+                <FieldError id="adm-notes-err" message={reviewError ?? undefined} />
               </div>
 
               {reviewStatus === 'resolved_confirmed' && (
                 <div className="space-y-3 rounded-lg border border-slate-200 p-3.5 dark:border-slate-800">
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-xs font-semibold">
+                      <Label htmlFor="publish-bl-switch" className="text-xs font-semibold">
                         Add to Evidence-Based Demo Blacklist
-                      </div>
-                      <div className="text-[11px] text-slate-500">
+                      </Label>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
                         Evidence attached: {reviewReport.evidence.length} file(s)
                       </div>
                     </div>
                     <Switch
+                      id="publish-bl-switch"
+                      aria-label="Add to Evidence-Based Demo Blacklist"
                       checked={publishToBlacklist}
                       onCheckedChange={setPublishToBlacklist}
                       disabled={reviewReport.evidence.length === 0}
                     />
                   </div>
                   {reviewReport.evidence.length === 0 && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300">
                       Cannot add to demo blacklist without supporting evidence.
                     </p>
                   )}
                   {publishToBlacklist && (
                     <div className="space-y-1.5">
-                      <Label>Entity Classification</Label>
+                      <Label htmlFor="bl-entity-type">Entity Classification</Label>
                       <Select
                         value={entityType}
                         onValueChange={(v) =>
                           setEntityType(v as 'Company' | 'Recruiter' | 'Domain')
                         }
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="bl-entity-type" aria-label="Entity Classification">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -557,16 +593,17 @@ export function FraudReportsView() {
               {actionReport?.report.reportCode} — {actionReport?.report.targetEntityName}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleActionSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleActionSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="act-text">Statement (min 10 chars)</Label>
               <Textarea
                 id="act-text"
-                required
-                minLength={10}
                 value={actionText}
                 onChange={(e) => setActionText(e.target.value)}
+                aria-invalid={Boolean(actionError)}
+                aria-describedby={actionError ? 'act-text-err' : undefined}
               />
+              <FieldError id="act-text-err" message={actionError ?? undefined} />
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setActionReport(null)}>
@@ -592,24 +629,14 @@ export function FraudReportsView() {
               Web Crypto SHA-256: {previewEvidence?.fileSha256}
             </DialogDescription>
           </DialogHeader>
-          {previewEvidence &&
-            (() => {
-              const url = getPreviewUrl(previewEvidence.id, previewEvidence.filePreviewUrl);
-              if (!url) return null;
-              return previewEvidence.mimeType.startsWith('image/') ? (
-                <img
-                  src={url}
-                  alt={previewEvidence.fileName}
-                  className="max-h-[70vh] w-full rounded-lg object-contain bg-slate-100 dark:bg-slate-950"
-                />
-              ) : (
-                <iframe
-                  title={previewEvidence.fileName}
-                  src={url}
-                  className="h-[70vh] w-full rounded-lg border border-slate-200 bg-white dark:border-slate-800"
-                />
-              );
-            })()}
+          {previewEvidence && (
+            <DocumentPreviewFrame
+              url={getPreviewUrl(previewEvidence.id, previewEvidence.filePreviewUrl)}
+              fileName={previewEvidence.fileName}
+              mimeType={previewEvidence.mimeType}
+              heightClass="h-[70vh]"
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

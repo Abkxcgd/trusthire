@@ -17,6 +17,8 @@ import { useTheme } from '@/src/context/ThemeContext';
 import { Button } from '@/src/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/src/components/ui/card';
 import { Input, Label } from '@/src/components/ui/input';
+import { AlertBanner, FieldError } from '@/src/components/AlertBanner';
+import { validateCustomAuthFields, type FieldErrors } from '@/src/lib/validation';
 import {
   Select,
   SelectContent,
@@ -51,6 +53,7 @@ export function AuthPortal() {
   const [officialDomain, setOfficialDomain] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [legalDialog, setLegalDialog] = useState<'faq' | 'privacy' | 'terms' | null>(null);
 
   const demoRoles: Array<{
@@ -93,6 +96,20 @@ export function AuthPortal() {
   const handleCustomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const nextFieldErrors = validateCustomAuthFields({
+      mode: customMode,
+      email,
+      password,
+      fullName,
+      role,
+      companyName,
+      officialDomain,
+    });
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0) {
+      return;
+    }
+
     try {
       if (customMode === 'signin') {
         loginWithEmail(email, password);
@@ -114,8 +131,15 @@ export function AuthPortal() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#0B1F3A] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+      >
+        Skip to main content
+      </a>
+
       {/* Top Bar Contract: 3 zones */}
-      <header className="border-b border-slate-200 bg-white/90 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-950/90">
+      <header className="border-b border-slate-200 bg-white/95 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-950/95">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-6 py-3.5">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B1F3A] text-cyan-400 dark:bg-cyan-500/15 dark:text-cyan-400">
@@ -126,7 +150,10 @@ export function AuthPortal() {
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
+          <nav
+            aria-label="Help and policy navigation"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700 dark:text-slate-300"
+          >
             <button
               type="button"
               onClick={() => setLegalDialog('faq')}
@@ -169,28 +196,39 @@ export function AuthPortal() {
       </header>
 
       {/* Clearly Labelled Demo Mode Disclosure */}
-      <div className="border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+      <div
+        role="region"
+        aria-label="Demo mode notice"
+        className="border-b border-amber-200 bg-amber-50 px-6 py-2.5 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+      >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <span>
-            <strong>DEMO MODE (Frontend Only):</strong> Runs completely in your browser using React,
-            TypeScript, Web Crypto SHA-256, and <code className="font-mono">localStorage</code>. No
-            database credentials, backend servers, or API keys are required. All organizations and
-            verifications are simulated sample records.
+            <strong>DEMO MODE (Frontend Only · Browser Storage):</strong> Runs completely in your
+            browser using React, TypeScript, Web Crypto SHA-256, and{' '}
+            <code className="font-mono">localStorage</code>. Data stays local to this browser only
+            and all organizations and verifications are simulated sample records.
           </span>
         </div>
       </div>
 
-      <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-10 px-6 py-10 lg:grid-cols-12 lg:py-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-10 px-6 py-10 lg:grid-cols-12 lg:py-12 focus:outline-none"
+      >
         {/* Left Context & Trust Architecture */}
-        <section className="lg:col-span-6 space-y-7">
+        <section className="lg:col-span-6 space-y-7" aria-labelledby="hero-heading">
           <div className="space-y-4">
-            <p className="text-xs font-medium tracking-wide text-cyan-700 dark:text-cyan-400">
+            <p className="text-xs font-semibold tracking-wide text-cyan-700 dark:text-cyan-400">
               TrustHire · Recruitment Offer Verification & Trust Platform (Demo)
             </p>
-            <h1 className="font-display text-3xl font-bold tracking-tight text-[#0B1F3A] dark:text-white sm:text-4xl">
+            <h1
+              id="hero-heading"
+              className="font-display text-3xl font-bold tracking-tight text-[#0B1F3A] dark:text-white sm:text-4xl"
+            >
               Verify employment offers, control compensation privacy, and combat hiring fraud.
             </h1>
-            <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+            <p className="max-w-xl text-base leading-relaxed text-slate-700 dark:text-slate-300">
               Explore candidate, HR, employer, and administrator workflows in a self-contained browser
               sandbox powered by Web Crypto SHA-256 hashing and local persistence.
             </p>
@@ -198,41 +236,41 @@ export function AuthPortal() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              <FileSearch className="h-5 w-5 text-cyan-600 dark:text-cyan-400 mb-2.5" />
+              <FileSearch className="h-5 w-5 text-cyan-700 dark:text-cyan-400 mb-2.5" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Web Crypto SHA-256 Hashing
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Upload PDF, JPG, or PNG files with live browser preview and real SHA-256 duplicate
                 file detection.
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              <LockKeyhole className="h-5 w-5 text-cyan-600 dark:text-cyan-400 mb-2.5" />
+              <LockKeyhole className="h-5 w-5 text-cyan-700 dark:text-cyan-400 mb-2.5" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Consent-Gated Salary Sharing
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Candidate compensation stays private by default. Grant and revoke HR access with
                 full viewing history.
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              <ShieldAlert className="h-5 w-5 text-cyan-600 dark:text-cyan-400 mb-2.5" />
+              <ShieldAlert className="h-5 w-5 text-cyan-700 dark:text-cyan-400 mb-2.5" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Evidence-Based Blacklist
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Demo blacklist requires supporting evidence and admin review, with an appeal &
                 overturn workflow.
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-              <Building2 className="h-5 w-5 text-cyan-600 dark:text-cyan-400 mb-2.5" />
+              <Building2 className="h-5 w-5 text-cyan-700 dark:text-cyan-400 mb-2.5" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Simulated Governance
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Clearly labelled demo verifications never claim real-world employer certification.
               </p>
             </div>
@@ -240,7 +278,7 @@ export function AuthPortal() {
         </section>
 
         {/* Right Demo Role Selector & Custom Demo Account */}
-        <section className="lg:col-span-6 lg:pl-4">
+        <section className="lg:col-span-6 lg:pl-4" aria-label="Demo sign in">
           <Card className="mx-auto max-w-xl">
             <CardHeader>
               <CardTitle>Demo Login & Role Selection</CardTitle>
@@ -255,14 +293,7 @@ export function AuthPortal() {
                   <TabsTrigger value="custom">Custom Demo Account</TabsTrigger>
                 </TabsList>
 
-                {error && (
-                  <div
-                    role="alert"
-                    className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
-                  >
-                    {error}
-                  </div>
-                )}
+                <AlertBanner tone="error" message={error} className="mb-4" />
 
                 <TabsContent value="roles" className="space-y-3">
                   {demoRoles.map((item) => {
@@ -272,80 +303,97 @@ export function AuthPortal() {
                         key={item.role}
                         type="button"
                         disabled={loading}
+                        aria-label={`Enter Demo Mode as ${item.title} (${item.persona})`}
                         onClick={() => loginDemo(item.role)}
-                        className="group flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-cyan-500 hover:bg-cyan-50/40 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-cyan-500/60 dark:hover:bg-cyan-950/25 cursor-pointer"
+                        className="group flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-cyan-600 hover:bg-cyan-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-cyan-500/60 dark:hover:bg-cyan-950/25 cursor-pointer"
                       >
                         <div className="flex items-start gap-3.5 min-w-0">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-cyan-400 dark:bg-cyan-500/15">
-                            <Icon className="h-5 w-5" />
+                            <Icon className="h-5 w-5" aria-hidden="true" />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-sm text-slate-900 dark:text-white">
                                 {item.title}
                               </span>
-                              <span className="text-xs text-slate-400">· {item.persona}</span>
+                              <span className="text-xs text-slate-600 dark:text-slate-400">
+                                · {item.persona}
+                              </span>
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                               {item.summary}
                             </p>
                           </div>
                         </div>
-                        <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-cyan-600 transition-colors" />
+                        <ArrowRight
+                          className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-cyan-700 dark:text-slate-400 dark:group-hover:text-cyan-400 transition-colors"
+                          aria-hidden="true"
+                        />
                       </button>
                     );
                   })}
                 </TabsContent>
 
                 <TabsContent value="custom" className="space-y-4">
-                  <div className="inline-flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                  <div className="inline-flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800" role="group" aria-label="Account mode">
                     <button
                       type="button"
-                      onClick={() => setCustomMode('register')}
+                      aria-pressed={customMode === 'register'}
+                      onClick={() => {
+                        setCustomMode('register');
+                        setFieldErrors({});
+                        setError(null);
+                      }}
                       className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
                         customMode === 'register'
                           ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                          : 'text-slate-600 dark:text-slate-400'
+                          : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       Create Demo Profile
                     </button>
                     <button
                       type="button"
-                      onClick={() => setCustomMode('signin')}
+                      aria-pressed={customMode === 'signin'}
+                      onClick={() => {
+                        setCustomMode('signin');
+                        setFieldErrors({});
+                        setError(null);
+                      }}
                       className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
                         customMode === 'signin'
                           ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                          : 'text-slate-600 dark:text-slate-400'
+                          : 'text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       Sign In with Email
                     </button>
                   </div>
 
-                  <form onSubmit={handleCustomSubmit} className="space-y-4">
+                  <form noValidate onSubmit={handleCustomSubmit} className="space-y-4">
                     {customMode === 'register' && (
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label htmlFor="reg-name">Full Name</Label>
                           <Input
                             id="reg-name"
-                            required
-                            minLength={2}
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
+                            aria-invalid={Boolean(fieldErrors.fullName)}
+                            aria-describedby={fieldErrors.fullName ? 'reg-name-err' : undefined}
                             placeholder="Alex Rivera"
                           />
+                          <FieldError id="reg-name-err" message={fieldErrors.fullName} />
                         </div>
                         <div className="space-y-1.5">
-                          <Label>Demo Role</Label>
+                          <Label htmlFor="reg-role">Demo Role</Label>
                           <Select
                             value={role}
                             onValueChange={(v) =>
                               setRole(v as 'candidate' | 'hr' | 'company')
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger id="reg-role" aria-label="Demo Role">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -363,15 +411,17 @@ export function AuthPortal() {
                       <Input
                         id="demo-email"
                         type="email"
-                        required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
+                        aria-invalid={Boolean(fieldErrors.email)}
+                        aria-describedby={fieldErrors.email ? 'demo-email-err' : undefined}
                         placeholder={
                           customMode === 'signin'
                             ? 'candidate.demo@trusthire-demo.test'
                             : 'alex@demo-org.test'
                         }
                       />
+                      <FieldError id="demo-email-err" message={fieldErrors.email} />
                     </div>
 
                     {customMode === 'register' && (role === 'hr' || role === 'company') && (
@@ -380,22 +430,26 @@ export function AuthPortal() {
                           <Label htmlFor="reg-company">Company Name</Label>
                           <Input
                             id="reg-company"
-                            required
                             value={companyName}
                             onChange={(e) => setCompanyName(e.target.value)}
+                            aria-invalid={Boolean(fieldErrors.companyName)}
+                            aria-describedby={fieldErrors.companyName ? 'reg-company-err' : undefined}
                             placeholder="Meridian Cloud Systems"
                           />
+                          <FieldError id="reg-company-err" message={fieldErrors.companyName} />
                         </div>
                         {role === 'company' ? (
                           <div className="space-y-1.5">
                             <Label htmlFor="reg-domain">Demo Domain</Label>
                             <Input
                               id="reg-domain"
-                              required
                               value={officialDomain}
                               onChange={(e) => setOfficialDomain(e.target.value)}
+                              aria-invalid={Boolean(fieldErrors.officialDomain)}
+                              aria-describedby={fieldErrors.officialDomain ? 'reg-domain-err' : undefined}
                               placeholder="example.test"
                             />
+                            <FieldError id="reg-domain-err" message={fieldErrors.officialDomain} />
                           </div>
                         ) : (
                           <div className="space-y-1.5">
@@ -416,14 +470,15 @@ export function AuthPortal() {
                       <Input
                         id="demo-pw"
                         type="password"
-                        required
-                        minLength={4}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
+                        aria-invalid={Boolean(fieldErrors.password)}
+                        aria-describedby={fieldErrors.password ? 'demo-pw-err' : undefined}
                         placeholder={customMode === 'signin' ? 'demo' : 'Choose a demo passphrase'}
                       />
+                      <FieldError id="demo-pw-err" message={fieldErrors.password} />
                       {customMode === 'signin' && (
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400">
                           Seeded demo account passphrase: <code className="font-mono">demo</code>
                         </p>
                       )}

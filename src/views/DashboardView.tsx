@@ -109,7 +109,7 @@ export function DashboardView({
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             {roleHeadings.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             {roleHeadings.subtitle}
           </p>
         </div>
@@ -117,13 +117,16 @@ export function DashboardView({
           {user.role === 'hr' && <StatusIndicator status={user.hrVerificationStatus} />}
           <Button variant="cyan" onClick={() => onNavigate(roleHeadings.primaryTab)}>
             {roleHeadings.primaryLabel}
-            <ArrowUpRight className="h-4 w-4" />
+            <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
       {user.role === 'hr' && user.hrVerificationStatus !== 'verified' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+        >
           <span>
             Your demo HR affiliation status is <strong>{user.hrVerificationStatus}</strong>. Only
             verified HR profiles can receive candidate salary sharing consents.
@@ -143,18 +146,19 @@ export function DashboardView({
               key={kpi.label}
               type="button"
               onClick={() => onNavigate(kpi.tab)}
-              className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-cyan-500/60 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-cyan-500/50 cursor-pointer"
+              aria-label={`${kpi.label}: ${kpi.value}. ${kpi.sub}. Open section`}
+              className="group rounded-xl border border-slate-200 bg-white p-5 text-left transition-colors hover:border-cyan-600/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-cyan-500/50 cursor-pointer"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   {kpi.label}
                 </span>
-                <Icon className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                <Icon className="h-4 w-4 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
               </div>
               <div className="mt-2 font-mono text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
                 {kpi.value}
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <div className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 {kpi.sub}
               </div>
             </button>
@@ -177,14 +181,14 @@ export function DashboardView({
 
         <Card className="lg:col-span-5">
           <CardHeader>
-            <CardTitle>Recent Activity & Audit History</CardTitle>
+            <CardTitle>Recent Activity &amp; Audit History</CardTitle>
             <CardDescription>
               Local browser activity log persisted in localStorage.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {data.recentActivities.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-500">
+              <p className="py-6 text-center text-sm text-slate-600 dark:text-slate-400">
                 No recent audit events recorded for this role.
               </p>
             ) : (
@@ -192,14 +196,14 @@ export function DashboardView({
                 {data.recentActivities.slice(0, 5).map((act) => (
                   <div key={act.id} className="py-2.5 first:pt-0 last:pb-0">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-mono font-medium text-cyan-700 dark:text-cyan-400">
+                      <span className="font-mono font-medium text-cyan-800 dark:text-cyan-400">
                         {act.action}
                       </span>
-                      <span className="font-mono tabular-nums text-slate-400">
+                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
                         {new Date(act.createdAt).toLocaleDateString()}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+                    <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300 line-clamp-2">
                       {act.details}
                     </p>
                   </div>
@@ -214,8 +218,8 @@ export function DashboardView({
         <Card>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Flagged Documents</div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-red-600 dark:text-red-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">Flagged Documents</div>
+              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-red-700 dark:text-red-400">
                 {s.flaggedOffers}
               </div>
             </div>
@@ -227,7 +231,7 @@ export function DashboardView({
         <Card>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 Demo Blacklist Entities
               </div>
               <div className="mt-1 font-mono text-xl font-semibold tabular-nums">
@@ -235,7 +239,7 @@ export function DashboardView({
               </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => onNavigate('blacklist')}>
-              <ShieldBan className="h-3.5 w-3.5" />
+              <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
               Registry
             </Button>
           </CardContent>
@@ -243,7 +247,7 @@ export function DashboardView({
         <Card>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {user.role === 'company' ? 'Demo Governance' : 'Report Fraudulent Offer'}
               </div>
               <div className="mt-1 text-sm font-semibold">
@@ -258,9 +262,9 @@ export function DashboardView({
               }
             >
               {user.role === 'company' ? (
-                <Building2 className="h-3.5 w-3.5" />
+                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <ShieldCheck className="h-3.5 w-3.5" />
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               Open
             </Button>

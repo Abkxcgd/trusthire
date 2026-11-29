@@ -8,7 +8,7 @@ export function HelpLegalView() {
         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
           Help Center, Privacy &amp; Demo Terms
         </h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           How TrustHire Demo Mode works locally in your browser.
         </p>
       </div>
@@ -25,7 +25,7 @@ export function HelpLegalView() {
             <CardHeader>
               <CardTitle>Are companies or offers genuinely verified in this app?</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-slate-600 dark:text-slate-300 space-y-2 leading-relaxed">
+            <CardContent className="text-sm text-slate-700 dark:text-slate-300 space-y-2 leading-relaxed">
               <p>
                 <strong>No.</strong> This application runs strictly in <strong>DEMO MODE</strong>{' '}
                 using simulated data stored in <code className="font-mono">localStorage</code>.
@@ -39,7 +39,7 @@ export function HelpLegalView() {
             <CardHeader>
               <CardTitle>How does duplicate offer detection work without a server?</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <CardContent className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               When you upload a PDF, JPG, or PNG file, TrustHire validates the binary signature
               (magic bytes) and computes a real cryptographic SHA-256 hash using the browser&apos;s{' '}
               <code className="font-mono">window.crypto.subtle.digest</code> Web Crypto API. If
@@ -52,7 +52,7 @@ export function HelpLegalView() {
             <CardHeader>
               <CardTitle>How do I reset everything back to the original demo records?</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <CardContent className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               Use the <strong>Reset</strong> button at the bottom of the sidebar or visit{' '}
               <strong>Profile &amp; Demo Data</strong> to restore the initial sample records.
             </CardContent>
@@ -62,18 +62,22 @@ export function HelpLegalView() {
         <TabsContent value="privacy" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Browser-Local Privacy Notice</CardTitle>
+              <CardTitle>Browser-Local Privacy Notice &amp; Storage Limitations</CardTitle>
               <CardDescription>Zero external network calls</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <CardContent className="space-y-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
               <p>
-                <strong>1. Local Storage Only:</strong> Uploaded files, compensation details,
+                <strong>1. Local Storage Limitations:</strong> Uploaded files, compensation details,
                 sharing consents, and audit logs remain strictly inside your browser&apos;s{' '}
-                <code className="font-mono">localStorage</code> and active memory.
+                <code className="font-mono">localStorage</code> and active memory. Because{' '}
+                <code className="font-mono">localStorage</code> is unencrypted browser storage scoped
+                to a single device, anyone with access to the same browser profile can inspect or
+                clear stored demo records.
               </p>
               <p>
                 <strong>2. Consent Simulation:</strong> Compensation breakdowns are isolated by
-                role and only visible to HR personas when an active sharing consent exists.
+                role in the UI and only visible to verified HR personas when an active sharing
+                consent exists (never exposed to Company or Admin views).
               </p>
             </CardContent>
           </Card>

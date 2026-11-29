@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from '@/src/components/ui/dialog';
 import { StatusIndicator } from '@/src/components/StatusIndicator';
+import { AlertBanner, FieldError } from '@/src/components/AlertBanner';
+import { validateBlacklistAppealReason } from '@/src/lib/validation';
 import type { BlacklistRecord } from '@/src/types/trusthire';
 
 export function BlacklistView() {
@@ -29,10 +31,12 @@ export function BlacklistView() {
 
   const [appealTarget, setAppealTarget] = useState<BlacklistRecord | null>(null);
   const [appealReason, setAppealReason] = useState('');
+  const [appealFieldError, setAppealFieldError] = useState<string | null>(null);
 
   const [adminTarget, setAdminTarget] = useState<BlacklistRecord | null>(null);
   const [adminDecision, setAdminDecision] = useState<'uphold' | 'overturn'>('uphold');
   const [adminNotes, setAdminNotes] = useState('');
+  const [adminFieldError, setAdminFieldError] = useState<string | null>(null);
 
   if (!user) return null;
 
@@ -51,6 +55,12 @@ export function BlacklistView() {
     e.preventDefault();
     if (!appealTarget) return;
     setError(null);
+    const validationErr = validateBlacklistAppealReason(appealReason);
+    if (validationErr) {
+      setAppealFieldError(validationErr);
+      return;
+    }
+    setAppealFieldError(null);
     try {
       appealBlacklistRecord(appealTarget.id, appealReason);
       setAppealTarget(null);
@@ -65,6 +75,11 @@ export function BlacklistView() {
     e.preventDefault();
     if (!adminTarget) return;
     setError(null);
+    if (adminNotes.trim().length < 8) {
+      setAdminFieldError('Provide appeal resolution notes (min 8 characters).');
+      return;
+    }
+    setAdminFieldError(null);
     try {
       resolveBlacklistAppeal(adminTarget.id, adminDecision, adminNotes);
       setAdminTarget(null);
@@ -82,38 +97,31 @@ export function BlacklistView() {
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Evidence-Based Demo Blacklist
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Simulated registry of fictional entities requiring evidence and admin review, with an
             appeal &amp; correction workflow.
           </p>
         </div>
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" aria-hidden="true" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search demo entity, domain..."
+            aria-label="Search demo blacklist records"
             className="pl-9"
           />
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-        >
-          {error}
-        </div>
-      )}
+      <AlertBanner tone="error" message={error} />
+      <AlertBanner tone="success" message={successMsg} />
 
-      {successMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          {successMsg}
-        </div>
-      )}
-
-      <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+      <div
+        role="region"
+        aria-label="Demo blacklist policy"
+        className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+      >
         <strong>DEMO MODE Policy:</strong> All entries below are fictional sample records. In this
         workflow, unverified reports never appear on the blacklist, and every entry supports formal
         appeals and overturning.
@@ -216,17 +224,18 @@ export function BlacklistView() {
               {appealTarget?.entityName} ({appealTarget?.sourceReportCode})
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAppealSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleAppealSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="bl-appeal">Correction Context (min 15 chars)</Label>
               <Textarea
                 id="bl-appeal"
-                required
-                minLength={15}
                 value={appealReason}
                 onChange={(e) => setAppealReason(e.target.value)}
+                aria-invalid={Boolean(appealFieldError)}
+                aria-describedby={appealFieldError ? 'bl-appeal-err' : undefined}
                 placeholder="Explain why this simulated record should be corrected or overturned..."
               />
+              <FieldError id="bl-appeal-err" message={appealFieldError ?? undefined} />
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setAppealTarget(null)}>
@@ -249,26 +258,28 @@ export function BlacklistView() {
               {adminTarget?.entityName} — {adminTarget?.appealReason}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAdminResolve} className="space-y-4">
-            <div className="grid grid-cols-2 gap-2">
+          <form noValidate onSubmit={handleAdminResolve} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Appeal decision">
               <button
                 type="button"
+                aria-pressed={adminDecision === 'uphold'}
                 onClick={() => setAdminDecision('uphold')}
                 className={`rounded-lg border py-2.5 text-xs font-semibold cursor-pointer ${
                   adminDecision === 'uphold'
-                    ? 'border-red-600 bg-red-50 text-red-800 dark:bg-red-950/60 dark:text-red-300'
-                    : 'border-slate-200 dark:border-slate-800'
+                    ? 'border-red-600 bg-red-50 text-red-900 dark:bg-red-950/60 dark:text-red-200'
+                    : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'
                 }`}
               >
                 Uphold Entry
               </button>
               <button
                 type="button"
+                aria-pressed={adminDecision === 'overturn'}
                 onClick={() => setAdminDecision('overturn')}
                 className={`rounded-lg border py-2.5 text-xs font-semibold cursor-pointer ${
                   adminDecision === 'overturn'
-                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'border-slate-200 dark:border-slate-800'
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
+                    : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300'
                 }`}
               >
                 Overturn &amp; Remove
@@ -278,11 +289,12 @@ export function BlacklistView() {
               <Label htmlFor="adm-bl-notes">Resolution Rationale (min 8 chars)</Label>
               <Textarea
                 id="adm-bl-notes"
-                required
-                minLength={8}
                 value={adminNotes}
                 onChange={(e) => setAdminNotes(e.target.value)}
+                aria-invalid={Boolean(adminFieldError)}
+                aria-describedby={adminFieldError ? 'adm-bl-notes-err' : undefined}
               />
+              <FieldError id="adm-bl-notes-err" message={adminFieldError ?? undefined} />
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setAdminTarget(null)}>
